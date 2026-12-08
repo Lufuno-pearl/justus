@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Just Us</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6c4cf1">
+<style>
+:root{--bg:#f4f2fa;--card:#fff;--ink:#1d1b2e;--mute:#7a7690;--line:#e4e0f0;--me:#6c4cf1;--them:#e9e6f2;--ok:#1f9d6b;--bad:#d64550}
+@media (prefers-color-scheme:dark){:root{--bg:#14121f;--card:#1e1b2e;--ink:#f1eefc;--mute:#9a96b3;--line:#2e2a45;--them:#2b2740}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 "Nunito","Segoe UI",system-ui,sans-serif;display:flex;justify-content:center}
+#app{width:100%;max-width:460px;height:100%;display:flex;flex-direction:column;background:var(--card);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:800;font-size:18px}
+.top small{display:block;font-weight:600;color:var(--mute);font-size:12px}
+.pad{padding:16px;display:flex;flex-direction:column;gap:12px;flex:1;overflow-y:auto}
+h3{margin:6px 0 0;font-size:14px;color:var(--mute);font-weight:700}
+.row{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:14px}
+.av{width:38px;height:38px;border-radius:50%;background:var(--me);color:#fff;display:grid;place-items:center;font-weight:800;flex:none}
+.who{flex:1;min-width:0}.who div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who small{color:var(--mute)}
+.btn{border:0;border-radius:10px;padding:9px 13px;font:inherit;font-weight:700;cursor:pointer;color:#fff;background:var(--me)}
+.ok{background:var(--ok)}.no{background:var(--bad)}.ghost{background:var(--them);color:var(--ink)}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit}
+.center{text-align:center;margin:auto;color:var(--mute);padding:20px}.center h2{color:var(--ink);margin:8px 0}
+.err{color:var(--bad);font-size:14px;min-height:20px}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:9px}
+.b{position:relative;max-width:78%;padding:8px 13px;border-radius:19px;word-wrap:break-word;user-select:none;-webkit-touch-callout:none}
+.b.me{align-self:flex-end;background:var(--me);color:#fff;border-bottom-right-radius:5px}
+.b.them{align-self:flex-start;background:var(--them);border-bottom-left-radius:5px}
+.b.emo{background:none;font-size:44px;padding:0 4px;color:inherit}
+.b.nudge{align-self:center;background:none;color:var(--mute);font-size:13px}
+.rx{position:absolute;top:-13px;font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1px 5px}
+.me .rx{left:-10px}.them .rx{right:-10px}
+.rc{align-self:flex-end;font-size:11px;color:var(--mute);margin:-4px 4px 0}
+.bar{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:center}
+.bar input{flex:1;border-radius:20px}
+.rnd{width:42px;height:42px;border-radius:50%;border:0;font-size:18px;cursor:pointer;background:var(--them);color:var(--ink)}
+.rnd.s{background:var(--me);color:#fff}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;z-index:30}
+.sh{background:var(--card);color:var(--ink);width:100%;max-width:460px;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.tb{display:flex;justify-content:space-between}.tb button{font-size:28px;background:none;border:0;cursor:pointer;padding:6px}
+#toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;z-index:50;max-width:90%}
+.shake{animation:sh .6s}@keyframes sh{20%{transform:translate(-9px,4px)}40%{transform:translate(9px,-4px)}60%{transform:translate(-6px,2px)}80%{transform:translate(6px,-2px)}}
+@media (prefers-reduced-motion:reduce){.shake{animation:none}}
+:focus-visible{outline:3px solid var(--me);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="toast" hidden></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,onSnapshot,collection,query,orderBy,addDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const fb=initializeApp({apiKey:"AIzaSyAZwxJjuRtI9DMSA36_nvHgP2ffhCr3BYM",authDomain:"justus-chat-d2444.firebaseapp.com",projectId:"justus-chat-d2444",storageBucket:"justus-chat-d2444.firebasestorage.app",messagingSenderId:"197170582551",appId:"1:197170582551:web:0c85bad95255de7e633852"});
+const auth=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),root=$('#app');
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const EMO=/^(?:\p{Extended_Pictographic}\uFE0F?\s*){1,3}$/u;
+let me=null,isOwner=false,subs=[],chatSub=null,openChat=false,toastT;
+const clearAll=()=>{subs.forEach(u=>u());subs=[];if(chatSub){chatSub();chatSub=null}openChat=false};
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2800)}
+function lp(el,onLong,onTap){let t,f=false,x0=0,y0=0;el.oncontextmenu=e=>e.preventDefault();
+ el.addEventListener('pointerdown',e=>{f=false;x0=e.clientX;y0=e.clientY;t=setTimeout(()=>{f=true;navigator.vibrate&&navigator.vibrate(15);onLong()},450)});
+ el.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-x0)>8||Math.abs(e.clientY-y0)>8){clearTimeout(t);x0=1e9}});
+ el.addEventListener('pointerup',e=>{clearTimeout(t);if(!f&&onTap&&Math.abs(e.clientX-x0)<=8)onTap()});
+ el.addEventListener('pointerleave',()=>clearTimeout(t));el.addEventListener('pointercancel',()=>clearTimeout(t))}
+function sheet(h,wire){closeSheet();const o=document.createElement('div');o.className='ov';o.id='ov';o.innerHTML='<div class="sh">'+h+'</div>';o.onclick=e=>{if(e.target===o)closeSheet()};document.body.appendChild(o);wire&&wire(o)}
+function closeSheet(){const o=$('#ov');o&&o.remove()}
+function buzz(){navigator.vibrate&&navigator.vibrate([200,100,200,100,400]);root.classList.add('shake');setTimeout(()=>root.classList.remove('shake'),700);
+ try{const c=new AudioContext(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=660;g.gain.setValueAtTime(.15,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.5);o.start();o.stop(c.currentTime+.5)}catch{}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+onAuthStateChanged(auth,async u=>{clearAll();me=u;if(!u)return loginView('in');
+ try{isOwner=(await getDoc(doc(db,'owner',u.uid))).exists()}catch{isOwner=false}
+ isOwner?ownerHome():friendHome()});
+
+function loginView(mode,msg=''){
+ const up=mode==='up';
+ root.innerHTML=`<div class="top">Just Us</div><div class="pad"><p style="margin:0;color:var(--mute)">${up?'This is a private space. Ask to join and wait for approval.':'Welcome back.'}</p>
+ <input id="em" type="email" placeholder="Email address" autocomplete="email" aria-label="Email">
+ ${up?'<input id="un" type="text" placeholder="Pick a username" aria-label="Username">':''}
+ <input id="pw" type="password" placeholder="Password (6+ characters)" autocomplete="${up?'new-password':'current-password'}" aria-label="Password">
+ <div class="err" id="err">${esc(msg)}</div><button class="btn" id="go" style="padding:13px">${up?'Request access':'Log in'}</button>
+ <button class="btn ghost" id="sw">${up?'I already have an account':'I’m new, request access'}</button></div>`;
+ $('#sw').onclick=()=>loginView(up?'in':'up');
+ $('#go').onclick=async()=>{const e=$('#em').value.trim(),p=$('#pw').value,n=up?$('#un').value.trim():'';
+  const er=t=>$('#err').textContent=t;
+  if(!/^\S+@\S+\.\S+$/.test(e))return er('Enter a valid email address.');
+  if(p.length<6)return er('Password needs 6 or more characters.');
+  if(up&&!n)return er('Pick a username.');
+  $('#go').disabled=true;
+  try{if(up){const c=await createUserWithEmailAndPassword(auth,e,p);await setDoc(doc(db,'users',c.user.uid),{name:n,email:e,status:'pending',createdAt:serverTimestamp()})}
+   else await signInWithEmailAndPassword(auth,e,p)}
+  catch(x){$('#go').disabled=false;er(({'auth/email-already-in-use':'That email already has an account. Try logging in.','auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'Wrong email or password.','auth/network-request-failed':'No connection. Try again.'})[x.code]||'Something went wrong: '+x.code)}}}
+
+function friendHome(){
+ let last='';
+ subs.push(onSnapshot(doc(db,'users',me.uid),s=>{const d=s.data(),st=d?d.status:'none';if(st===last)return;last=st;
+  if(chatSub){chatSub();chatSub=null}
+  const out='<button class="btn ghost" id="so">Sign out</button>';
+  if(st==='none')root.innerHTML='<div class="top">Just Us</div><div class="center">Setting things up…</div>';
+  else if(st==='pending')root.innerHTML=`<div class="top">Just Us${out}</div><div class="center"><div style="font-size:46px">⏳</div><h2>Waiting for approval</h2>The owner can see your username (${esc(d.name)}) and email. This screen opens the chat by itself once you’re in.</div>`;
+  else if(st==='approved')return chatView(me.uid,'Owner','Your private chat',null);
+  else root.innerHTML=`<div class="top">Just Us${out}</div><div class="center"><div style="font-size:46px">🚪</div><h2>No access</h2>${st==='removed'?'The owner removed you from this space.':'Your request was declined.'}</div>`;
+  const b=$('#so');if(b)b.onclick=()=>signOut(auth)},e=>{root.innerHTML='<div class="center">Couldn’t load. Check your connection and reload.</div>'}))}
+
+function ownerHome(){
+ subs.push(onSnapshot(collection(db,'users'),snap=>{if(openChat)return;
+  const all=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.id!==me.uid);
+  const p=all.filter(u=>u.status==='pending'),a=all.filter(u=>u.status==='approved');
+  let h=`<div class="top"><div>Just Us<small>You’re the owner</small></div><button class="btn ghost" id="so">Sign out</button></div><div class="pad"><h3>Waiting for your approval (${p.length})</h3>`;
+  if(!p.length)h+='<div class="center" style="padding:6px">No requests. Share your link with a friend.</div>';
+  p.forEach(u=>h+=`<div class="row"><div class="av">${esc((u.name||'?')[0].toUpperCase())}</div><div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><button class="btn ok" data-a="${u.id}">Approve</button><button class="btn no" data-d="${u.id}">Decline</button></div>`);
+  h+=`<h3>Friends (${a.length})</h3><div style="font-size:12px;color:var(--mute);margin-top:-8px">Tap to chat. Press and hold to remove.</div>`;
+  if(!a.length)h+='<div class="center" style="padding:6px">Nobody yet.</div>';
+  a.forEach(u=>h+=`<div class="row" data-o="${u.id}"><div class="av">${esc((u.name||'?')[0].toUpperCase())}</div><div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><span style="color:var(--mute);font-size:24px">›</span></div>`);
+  root.innerHTML=h+'</div>';
+  $('#so').onclick=()=>signOut(auth);
+  const set=(id,status,m)=>updateDoc(doc(db,'users',id),{status}).then(()=>toast(m)).catch(()=>toast('Couldn’t update. Check your connection.'));
+  root.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>set(b.dataset.a,'approved','Approved. They can now chat with you.'));
+  root.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>set(b.dataset.d,'declined','Declined'));
+  root.querySelectorAll('[data-o]').forEach(r=>{const u=a.find(x=>x.id===r.dataset.o);
+   lp(r,()=>sheet(`<b style="font-size:18px">Remove ${esc(u.name)}?</b><span style="color:var(--mute)">They lose access right away and won’t see the app anymore.</span><button class="btn no" id="yes" style="padding:13px">Remove</button><button class="btn ghost" id="cn" style="padding:13px">Cancel</button>`,o=>{o.querySelector('#yes').onclick=()=>{closeSheet();set(u.id,'removed','Removed. Their access is cut.')};o.querySelector('#cn').onclick=closeSheet}),
+    ()=>{openChat=true;chatView(u.id,u.name,u.email,()=>{if(chatSub){chatSub();chatSub=null}openChat=false;ownerHome()})})})}))}
+
+function chatView(chatUid,title,sub,back){
+ openChat=true;
+ root.innerHTML=`<div class="top">${back?'<button class="btn ghost" id="bk">‹ Back</button>':''}<div style="flex:1;text-align:${back?'center':'left'}">${esc(title)}<small>${esc(sub)}</small></div>${back?'<span style="width:64px"></span>':'<button class="btn ghost" id="so">Sign out</button>'}</div><div class="msgs" id="msgs"></div><div class="bar"><input id="in" type="text" placeholder="Message" aria-label="Message"><button class="rnd" id="nd" aria-label="Send a nudge">👋</button><button class="rnd s" id="sd" aria-label="Send">↑</button></div>`;
+ if(back)$('#bk').onclick=back;else $('#so').onclick=()=>signOut(auth);
+ const col=collection(db,'chats',chatUid,'messages'),inp=$('#in');
+ const send=async(d)=>{try{await addDoc(col,{from:me.uid,read:false,createdAt:serverTimestamp(),...d})}catch{toast('Couldn’t send. Check your connection.')}};
+ const go=()=>{const t=inp.value.trim();if(t){inp.value='';send({type:'text',text:t})}};
+ $('#sd').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go()};
+ $('#nd').onclick=()=>{send({type:'nudge'});toast('Nudge sent 👋')};
+ let first=true;
+ chatSub=onSnapshot(query(col,orderBy('createdAt')),snap=>{
+  if(!first)snap.docChanges().forEach(c=>{if(c.type==='added'&&c.doc.data().from!==me.uid&&c.doc.data().createdAt){if(c.doc.data().type==='nudge'){buzz();toast('👋 Nudge!')}else navigator.vibrate&&navigator.vibrate(40)}});
+  first=false;
+  const ms=snap.docs.map(d=>({id:d.id,...d.data()}));
+  const lastMine=ms.map(m=>m.from===me.uid).lastIndexOf(true);
+  let h='';
+  ms.forEach((m,i)=>{const mine=m.from===me.uid;
+   if(!mine&&!m.read)updateDoc(doc(db,'chats',chatUid,'messages',m.id),{read:true}).catch(()=>{});
+   if(m.type==='nudge')h+=`<div class="b nudge">👋 ${mine?'You':'They'} sent a nudge</div>`;
+   else h+=`<div class="b ${mine?'me':'them'}${EMO.test(m.text||'')?' emo':''}" data-id="${m.id}">${esc(m.text||'')}${m.react?`<span class="rx">${m.react}</span>`:''}</div>`;
+   if(mine&&i===lastMine&&m.type!=='nudge')h+=`<div class="rc">${m.read?'Read':'Delivered'}</div>`});
+  if(!ms.length)h='<div class="center">Say hi 👋</div>';
+  const box=$('#msgs'),atEnd=box.scrollHeight-box.scrollTop-box.clientHeight<80;
+  box.innerHTML=h;if(atEnd||first)box.scrollTop=box.scrollHeight;
+  box.querySelectorAll('.b[data-id]').forEach(b=>{const m=ms.find(x=>x.id===b.dataset.id);
+   const setR=r=>updateDoc(doc(db,'chats',chatUid,'messages',m.id),{react:m.react===r?null:r}).catch(()=>toast('Couldn’t react.'));
+   lp(b,()=>sheet('<div class="tb">'+['❤️','😂','👍','😮','😢','‼️'].map(r=>`<button data-x="${r}">${r}</button>`).join('')+'</div>',o=>o.querySelectorAll('[data-x]').forEach(x=>x.onclick=()=>{closeSheet();setR(x.dataset.x)})));
+   b.ondblclick=()=>setR('❤️')})
+ },()=>toast('Couldn’t load the chat.'))}
+</script>
+</body>
+</html>
