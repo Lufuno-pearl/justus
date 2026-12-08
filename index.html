@@ -43,6 +43,11 @@ input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;ba
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-weight:700;z-index:50;max-width:90%}
 .shake{animation:sh .6s}@keyframes sh{20%{transform:translate(-9px,4px)}40%{transform:translate(9px,-4px)}60%{transform:translate(-6px,2px)}80%{transform:translate(6px,-2px)}}
 @media (prefers-reduced-motion:reduce){.shake{animation:none}}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--card)}
+.nav button{flex:1;background:none;border:0;padding:8px 4px 10px;font:inherit;font-size:12px;color:var(--mute);cursor:pointer}
+.nav button.on{color:var(--me);font-weight:800}
+.nav span{display:block;font-size:22px;position:relative;line-height:1.3}
+.nav b{position:absolute;top:-2px;margin-left:2px;background:var(--bad);color:#fff;font-size:11px;border-radius:10px;padding:0 6px}
 :focus-visible{outline:3px solid var(--me);outline-offset:2px}
 </style>
 </head>
@@ -102,33 +107,48 @@ function friendHome(){
   const out='<button class="btn ghost" id="so">Sign out</button>';
   if(st==='none')root.innerHTML='<div class="top">Just Us</div><div class="center">Setting things up…</div>';
   else if(st==='pending')root.innerHTML=`<div class="top">Just Us${out}</div><div class="center"><div style="font-size:46px">⏳</div><h2>Waiting for approval</h2>The owner can see your username (${esc(d.name)}) and email. This screen opens the chat by itself once you’re in.</div>`;
-  else if(st==='approved')return chatView(me.uid,'Owner','Your private chat',null);
+  else if(st==='approved')return friendApproved();
   else root.innerHTML=`<div class="top">Just Us${out}</div><div class="center"><div style="font-size:46px">🚪</div><h2>No access</h2>${st==='removed'?'The owner removed you from this space.':'Your request was declined.'}</div>`;
   const b=$('#so');if(b)b.onclick=()=>signOut(auth)},e=>{root.innerHTML='<div class="center">Couldn’t load. Check your connection and reload.</div>'}))}
 
-function ownerHome(){
- subs.push(onSnapshot(collection(db,'users'),snap=>{if(openChat)return;
-  const all=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.id!==me.uid);
-  const p=all.filter(u=>u.status==='pending'),a=all.filter(u=>u.status==='approved');
-  let h=`<div class="top"><div>Just Us<small>You’re the owner</small></div><button class="btn ghost" id="so">Sign out</button></div><div class="pad"><h3>Waiting for your approval (${p.length})</h3>`;
-  if(!p.length)h+='<div class="center" style="padding:6px">No requests. Share your link with a friend.</div>';
-  p.forEach(u=>h+=`<div class="row"><div class="av">${esc((u.name||'?')[0].toUpperCase())}</div><div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><button class="btn ok" data-a="${u.id}">Approve</button><button class="btn no" data-d="${u.id}">Decline</button></div>`);
-  h+=`<h3>Friends (${a.length})</h3><div style="font-size:12px;color:var(--mute);margin-top:-8px">Tap to chat. Press and hold to remove.</div>`;
-  if(!a.length)h+='<div class="center" style="padding:6px">Nobody yet.</div>';
-  a.forEach(u=>h+=`<div class="row" data-o="${u.id}"><div class="av">${esc((u.name||'?')[0].toUpperCase())}</div><div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><span style="color:var(--mute);font-size:24px">›</span></div>`);
-  root.innerHTML=h+'</div>';
-  $('#so').onclick=()=>signOut(auth);
-  const set=(id,status,m)=>updateDoc(doc(db,'users',id),{status}).then(()=>toast(m)).catch(()=>toast('Couldn’t update. Check your connection.'));
-  root.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>set(b.dataset.a,'approved','Approved. They can now chat with you.'));
-  root.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>set(b.dataset.d,'declined','Declined'));
-  root.querySelectorAll('[data-o]').forEach(r=>{const u=a.find(x=>x.id===r.dataset.o);
-   lp(r,()=>sheet(`<b style="font-size:18px">Remove ${esc(u.name)}?</b><span style="color:var(--mute)">They lose access right away and won’t see the app anymore.</span><button class="btn no" id="yes" style="padding:13px">Remove</button><button class="btn ghost" id="cn" style="padding:13px">Cancel</button>`,o=>{o.querySelector('#yes').onclick=()=>{closeSheet();set(u.id,'removed','Removed. Their access is cut.')};o.querySelector('#cn').onclick=closeSheet}),
-    ()=>{openChat=true;chatView(u.id,u.name,u.email,()=>{if(chatSub){chatSub();chatSub=null}openChat=false;ownerHome()})})})}))}
+let tab='chats',ftab='chat',cache=[];
+const nav=(items,t,badge)=>`<nav class="nav">${items.map(([k,i,l])=>`<button data-t="${k}" class="${t===k?'on':''}"><span>${i}${k==='req'&&badge?`<b>${badge}</b>`:''}</span>${l}</button>`).join('')}</nav>`;
+const avatar=u=>`<div class="av">${esc((u.name||'?')[0].toUpperCase())}</div>`;
+function ownerHome(){subs.push(onSnapshot(collection(db,'users'),snap=>{cache=snap.docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.id!==me.uid);if(!openChat)ownerRender()}))}
+function ownerRender(){
+ const p=cache.filter(u=>u.status==='pending'),a=cache.filter(u=>u.status==='approved');
+ const title={chats:'Chats',req:'Requests',me:'Me'}[tab];let body='';
+ if(tab==='chats'){
+  body='<div style="font-size:13px;color:var(--mute)">Tap to chat. Press and hold to remove.</div>';
+  if(!a.length)body+='<div class="center">No friends yet.<br>Approve a request to start chatting.</div>';
+  a.forEach(u=>body+=`<div class="row" data-o="${u.id}">${avatar(u)}<div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><span style="color:var(--mute);font-size:24px">›</span></div>`)}
+ else if(tab==='req'){
+  if(!p.length)body='<div class="center">No requests right now.<br>Share your link with a friend.</div>';
+  p.forEach(u=>body+=`<div class="row">${avatar(u)}<div class="who"><div><b>${esc(u.name)}</b></div><small>${esc(u.email)}</small></div><button class="btn ok" data-a="${u.id}">Approve</button><button class="btn no" data-d="${u.id}">Decline</button></div>`)}
+ else body=`<div class="row"><div class="who"><div><b>${esc(me.email)}</b></div><small>Owner account</small></div></div><button class="btn" id="cp" style="padding:13px">Copy invite link</button><button class="btn ghost" id="so" style="padding:13px">Sign out</button>`;
+ root.innerHTML=`<div class="top"><div>${title}<small>You’re the owner</small></div></div><div class="pad">${body}</div>`+nav([['chats','💬','Chats'],['req','🔔','Requests'],['me','👤','Me']],tab,p.length);
+ root.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;ownerRender()});
+ const set=(id,status,m)=>updateDoc(doc(db,'users',id),{status}).then(()=>toast(m)).catch(()=>toast('Couldn’t update. Check your connection.'));
+ root.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>set(b.dataset.a,'approved','Approved. They can now chat with you.'));
+ root.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>set(b.dataset.d,'declined','Declined'));
+ const so=$('#so');if(so)so.onclick=()=>signOut(auth);
+ const cp=$('#cp');if(cp)cp.onclick=()=>{navigator.clipboard.writeText(location.origin+location.pathname).then(()=>toast('Link copied')).catch(()=>toast(location.origin+location.pathname))};
+ root.querySelectorAll('[data-o]').forEach(r=>{const u=a.find(x=>x.id===r.dataset.o);
+  lp(r,()=>sheet(`<b style="font-size:18px">Remove ${esc(u.name)}?</b><span style="color:var(--mute)">They lose access right away and won’t see the app anymore.</span><button class="btn no" id="yes" style="padding:13px">Remove</button><button class="btn ghost" id="cn" style="padding:13px">Cancel</button>`,o=>{o.querySelector('#yes').onclick=()=>{closeSheet();set(u.id,'removed','Removed. Their access is cut.')};o.querySelector('#cn').onclick=closeSheet}),
+   ()=>{openChat=true;chatView(u.id,u.name,u.email,()=>{if(chatSub){chatSub();chatSub=null}openChat=false;ownerRender()})})})}
+
+function friendApproved(){
+ if(chatSub){chatSub();chatSub=null}
+ const items=[['chat','💬','Chat'],['me','👤','Me']];
+ if(ftab==='chat'){chatView(me.uid,'Owner','Your private chat',null);root.insertAdjacentHTML('beforeend',nav(items,ftab,0))}
+ else root.innerHTML=`<div class="top"><div>Me<small>Your account</small></div></div><div class="pad"><div class="row"><div class="who"><div><b>${esc(me.email)}</b></div><small>Approved friend</small></div></div><button class="btn ghost" id="so" style="padding:13px">Sign out</button></div>`+nav(items,ftab,0);
+ root.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{ftab=b.dataset.t;openChat=false;friendApproved()});
+ const so=$('#so');if(so)so.onclick=()=>signOut(auth)}
 
 function chatView(chatUid,title,sub,back){
  openChat=true;
- root.innerHTML=`<div class="top">${back?'<button class="btn ghost" id="bk">‹ Back</button>':''}<div style="flex:1;text-align:${back?'center':'left'}">${esc(title)}<small>${esc(sub)}</small></div>${back?'<span style="width:64px"></span>':'<button class="btn ghost" id="so">Sign out</button>'}</div><div class="msgs" id="msgs"></div><div class="bar"><input id="in" type="text" placeholder="Message" aria-label="Message"><button class="rnd" id="nd" aria-label="Send a nudge">👋</button><button class="rnd s" id="sd" aria-label="Send">↑</button></div>`;
- if(back)$('#bk').onclick=back;else $('#so').onclick=()=>signOut(auth);
+ root.innerHTML=`<div class="top">${back?'<button class="btn ghost" id="bk">‹ Back</button>':''}<div style="flex:1;text-align:${back?'center':'left'}">${esc(title)}<small>${esc(sub)}</small></div><span style="width:64px"></span></div><div class="msgs" id="msgs"></div><div class="bar"><input id="in" type="text" placeholder="Message" aria-label="Message"><button class="rnd" id="nd" aria-label="Send a nudge">👋</button><button class="rnd s" id="sd" aria-label="Send">↑</button></div>`;
+ if(back)$('#bk').onclick=back;
  const col=collection(db,'chats',chatUid,'messages'),inp=$('#in');
  const send=async(d)=>{try{await addDoc(col,{from:me.uid,read:false,createdAt:serverTimestamp(),...d})}catch{toast('Couldn’t send. Check your connection.')}};
  const go=()=>{const t=inp.value.trim();if(t){inp.value='';send({type:'text',text:t})}};
